@@ -100,17 +100,25 @@ specific jail; recidive would only create duplicates.
 2026-01-02 03:04:06 auth_login authenticator failed for H=(localhost) [198.51.100.7]: 435 Unable to authenticate at present: authentication socket read error or premature eof
 ```
 
-Measured: **6,750** `authenticator failed` lines in one day, dominated by one IP (855 attempts).
+The first line is a client failure (**535**). The second is **not a client failure**: `435` means
+the auth backend could not be reached (for example Dovecot `auth` is down or its socket is
+misconfigured). Never put `435` into a fail2ban filter — during a backend outage it bans every
+legitimate mail client that tries to authenticate.
 
-### Filter (535 + 435)
+Measured on a production host: **7,196** `435` lines in one day and six bans, all caused by a
+broken Dovecot `auth` process (`CRAM-MD5 mechanism can't be supported with given passdbs` with a
+PAM passdb). After fixing `auth_mechanisms` and removing `435` from the filter, the bans were
+lifted and genuine `535` attacks continued to be blocked.
 
-The stock `exim-isp` filter only matches `535`, so it silently ignores common failures. Use a
-filter that covers both codes:
+### Filter (535 only)
+
+The stock `exim-isp` filter only matches `535`, and that is correct. Keep the filter at `535`:
 
 ```ini
 # /etc/fail2ban/filter.d/exim-auth-fail.conf
 [Definition]
-failregex = ^\s*\S+ authenticator failed for .*?\[<HOST>\](?::\d+)?(?: I=\[\S+\](?::\d+)?)?: (?:535 Incorrect authentication data|435 Unable to authenticate at present).*$
+# 535 = bad credentials (client abuse); 435 = auth backend fault (never match it).
+failregex = ^\s*\S+ authenticator failed for .*?\[<HOST>\](?::\d+)?(?: I=\[\S+\](?::\d+)?)?: 535 Incorrect authentication data.*$
 ignoreregex =
 ```
 
@@ -127,9 +135,17 @@ bantime  = 1d
 port     = 25,465,587
 ```
 
-Threshold is deliberately generous: mail clients retry, and a **`435` can be your own broken
-auth backend** (for example an Exim↔Dovecot socket mismatch after a Dovecot upgrade). If you see a
-burst of `435` from many addresses, investigate the backend before blaming the clients.
+The threshold is deliberately generous: mail clients retry. If `435` appears in the log, do not
+filter it — diagnose the auth path instead:
+
+```bash
+dovecot -n | grep auth_mechanisms
+journalctl -u dovecot --since "-10 min" | grep -iE "fatal|auth"
+systemctl status dovecot exim4
+```
+
+Fix the backend (for example remove `cram-md5` when the passdb is PAM/passwd, then restart
+Dovecot). After that, only `535` (real bad credentials) reaches fail2ban.
 
 > **Category mapping for this jail:** the project maps it to `18` (Brute-Force); add `11`
 > (Email Spam) only if you also observe spam delivery attempts.
