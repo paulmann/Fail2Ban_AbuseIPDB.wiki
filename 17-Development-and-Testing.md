@@ -12,21 +12,25 @@ Fail2Ban_AbuseIPDB/
 ├─ uninstall.sh                compatibility shim → install.sh --uninstall
 ├─ bin/
 │  ├─ abuseipdb-enqueue        fail2ban action helper (fast, no network)
-│  ├─ abuseipdb-report         worker / CLI (--stats, --dry-run, --setup, --check-key)
-│  └─ abuseipdb-upgrade        self-update CLI
+│  ├─ abuseipdb-report         worker / CLI (--stats, --dry-run, --setup, --check-key, --status)
+│  ├─ abuseipdb-upgrade        self-update CLI
+│  └─ abuseipdb-coord          leader endpoint for follower nodes (opt-in)
 ├─ src/abuseipdb_reporter/     stdlib-only Python package
 │  ├─ config.py  db.py  enqueue.py  reporter.py
 │  ├─ evidence.py  comments.py  api.py  iputil.py  log.py
 │  ├─ keys.py                  key resolution, key file, prompt, migration
 │  ├─ updater.py               manifest, SHA-256, safe extraction, installer call
+│  ├─ status.py                status.json and the Prometheus textfile
+│  ├─ coordination.py          push batches, filters, shared secret
+│  ├─ coord_server.py          the authenticated leader endpoint
 │  └─ cli.py                   entry points
 ├─ config/reporter.conf.example
 ├─ fail2ban/action.d/abuseipdb-async.conf
 ├─ fail2ban/jail.d/50-...example
 ├─ systemd/  cron/  logrotate/
-├─ tests/                      88 unit tests + integration against a mock API
+├─ tests/                      152 unit tests + integration against a mock API
 ├─ tools/mock_abuseipdb.py     local AbuseIPDB stand-in
-├─ docs/                       INSTALL, CONFIGURATION, ARCHITECTURE, UPDATE, TROUBLESHOOTING
+├─ docs/                       INSTALL, CONFIGURATION, ARCHITECTURE, UPDATE, TROUBLESHOOTING, COORDINATION
 ├─ updater.json                release manifest (version, tarball URL, SHA-256)
 └─ .github/workflows/ci.yml   CI matrix, integration, shellcheck, staged install
 ```

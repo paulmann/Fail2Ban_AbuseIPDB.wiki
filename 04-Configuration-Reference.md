@@ -58,6 +58,30 @@ Disable with `attribution = no` for fully neutral reports.
 |---|---|---|
 | `manifest_url` | `https://raw.githubusercontent.com/paulmann/Fail2Ban_AbuseIPDB/main/updater.json` | manifest used by `abuseipdb-upgrade`; change for mirrors/testing |
 
+## `[logging]`
+
+| Option | Default | Meaning |
+|---|---|---|
+| `path` | `/var/log/abuseipdb-reporter.log` | one line per event, per report and per error |
+| `status_path` | `/var/lib/abuseipdb/status.json` | machine-readable status of the last run (`--status`); empty disables it |
+| `prometheus_textfile` | *(empty)* | write the same numbers as a Prometheus text-exposition file |
+
+## `[coordination]`
+
+Optional leader/follower roles for **one shared AbuseIPDB account**; with the
+default `mode = none` nothing changes. Full guide:
+[Multi-Host Coordination](18-Multi-Host-Coordination).
+
+| Option | Default | Meaning |
+|---|---|---|
+| `mode` | `none` | `none`, `leader` (reports and accepts pushed events) or `follower` (pushes, never reports, needs no API key) |
+| `node_id` | *(empty)* | name of this node in logs and in the leader's status |
+| `leader_url` | *(empty)* | follower only: base URL of the leader (`http`/`https`) |
+| `shared_secret_file` | `/etc/abuseipdb/.coord.secret` | shared secret file, mode 600, identical on every node |
+| `coord_bind` | `127.0.0.1` | leader only: address the endpoint binds to |
+| `coord_port` | `8765` | leader only: port of the endpoint |
+| `push_batch_size` | `50` | events per push (1-500) |
+
 ## `[ignore]`
 
 `ranges` — comma/whitespace separated CIDR list that must never be reported.
