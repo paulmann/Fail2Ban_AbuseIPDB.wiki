@@ -3,10 +3,10 @@
 > **Asynchronous fail2ban → AbuseIPDB reporting.**
 > Every ban is queued locally in SQLite and turned into a rich, evidence-backed abuse report on a schedule — without slowing down, breaking or flooding the ban path.
 
-[![Version](https://img.shields.io/badge/version-1.4.2-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.4.4-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
 [![CI](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml/badge.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Tests](https://img.shields.io/badge/tests-183%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
+[![Tests](https://img.shields.io/badge/tests-193%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/pyproject.toml)
 

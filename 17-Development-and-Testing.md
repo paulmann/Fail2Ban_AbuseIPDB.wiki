@@ -121,9 +121,15 @@ GitHub release. Maintainer checklist: [`docs/RELEASING.md`](https://github.com/p
    tarball, wheel and sdist, unit tests, upload to PyPI, GitHub release with three
    assets.
 5. Copy the SHA-256 that the workflow prints in its summary into `updater.json`,
-   commit and push. `raw.githubusercontent.com` serves that file from a CDN, so a
-   `--check` run within the first minutes may still report the previous version;
-   compare against `api.github.com/repos/<owner>/<repo>/contents/updater.json`.
+   commit and push. Since 1.4.4 the updater reads that file through
+   `api.github.com/repos/<owner>/<repo>/contents/updater.json?ref=main` (media type
+   `application/vnd.github.raw`) and keeps `raw.githubusercontent.com` as the
+   fallback: the raw host sits behind a CDN with `max-age=300` and keeps serving the
+   previous manifest for minutes, which made `--check` claim "you are running the
+   latest version" right after a release. Measured on one host while a file changed
+   from `0.0.2` to `0.0.3`: `raw` returned the old copy on every poll for two
+   minutes, the API returned the new one from the first poll. A host still running
+   1.4.3 or older may need that CDN window once.
 6. Verify: download the asset and compare its SHA-256 with `updater.json`; run
    `python3 bin/abuseipdb-upgrade --check` from a checkout of the new version.
 7. Optionally let one host self-update (`abuseipdb-upgrade --upgrade --yes`) and
