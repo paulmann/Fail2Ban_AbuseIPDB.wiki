@@ -107,18 +107,53 @@ A release is only published after all gates are green.
 
 ## Release procedure
 
-1. Update `__version__` in `src/abuseipdb_reporter/__init__.py`, `cli.py`, `pyproject.toml`,
-   `install.sh` (`VERSION=`) and the README badge.
-2. Add a `CHANGELOG.md` section and `docs/release-notes-<version>.md`.
-3. Run the full suite, integration, shellcheck and the staged install locally/on Linux.
-4. Build the release archive (`Fail2Ban_AbuseIPDB-<version>.tar.gz`, excluding `.git`/`__pycache__`)
-   and compute its SHA-256.
-5. Write version, tarball URL and checksum into `updater.json`.
-6. Commit, push, tag `v<version>`, create the GitHub release, upload the archive as an asset.
-7. Verify: download the asset and compare its SHA-256 with `updater.json`; run
-   `python3 bin/abuseipdb-upgrade --check` from a checkout of the new version (expect exit 0).
-8. Optionally verify the previous version can self-update to the new one on a staging host
-   (this was done in production for v1.1.0 → v1.1.1).
+The release path is tag-driven: CI builds, tests, publishes to PyPI and creates the
+GitHub release. Maintainer checklist: [`docs/RELEASING.md`](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/docs/RELEASING.md).
+
+1. Bump the version in `src/abuseipdb_reporter/__init__.py`, `pyproject.toml` and
+   `install.sh` (`VERSION=`); the workflow fails if they disagree with the tag.
+   The README badge and `AGENTS.md` header follow in the same commit.
+2. Add a `CHANGELOG.md` section and `docs/release-notes-<version>.md` (the file
+   becomes the release body).
+3. Run the full suite, the integration script, shellcheck, `python -m build` and
+   `twine check` locally/on Linux.
+4. Commit, then tag `v<version>` and push the tag. `Release` does the rest:
+   tarball, wheel and sdist, unit tests, upload to PyPI, GitHub release with three
+   assets.
+5. Copy the SHA-256 that the workflow prints in its summary into `updater.json`,
+   commit and push. `raw.githubusercontent.com` serves that file from a CDN, so a
+   `--check` run within the first minutes may still report the previous version;
+   compare against `api.github.com/repos/<owner>/<repo>/contents/updater.json`.
+6. Verify: download the asset and compare its SHA-256 with `updater.json`; run
+   `python3 bin/abuseipdb-upgrade --check` from a checkout of the new version.
+7. Optionally let one host self-update (`abuseipdb-upgrade --upgrade --yes`) and
+   check `--version`, the timer and `--check-key` afterwards.
+
+### Publishing to PyPI
+
+Uploads use **Trusted Publishing (OIDC)** — no password and no API token is stored
+in the repository or on the runner:
+
+| Piece | Value |
+|---|---|
+| PyPI project | `fail2ban-abuseipdb-reporter` |
+| Publisher form | owner `paulmann`, repository `Fail2Ban_AbuseIPDB`, workflow `release.yml`, environment `pypi` |
+| Workflow | `.github/workflows/release.yml`, job `release`, `environment: pypi` |
+| Permission | `id-token: write` **on the job** (job-level `permissions` replace the file-level block) |
+| Action | `pypa/gh-action-pypi-publish@release/v1`, `packages-dir: dist/` |
+
+The `workflow` field is the **file name**, not the `name:` key inside it, and the
+environment must match the job exactly — otherwise the upload ends in
+`403 invalid-publisher`. The action also attaches PEP 740 attestations, so `pip`
+can verify that a file came out of this workflow. Publishing happens before the
+GitHub release is created, so a failed upload never leaves a release pointing at
+files that did not arrive.
+
+Failure meanings: `403 invalid-publisher` — the form and the workflow disagree on
+owner, repository, workflow file name or environment; `400 File already exists` —
+that version is already on PyPI (also the harmless result of re-running the
+workflow on an already published tag, which still proves the OIDC exchange works);
+`Metadata is not valid` — run `python -m twine check dist/*` locally first.
 
 Because the tarball's own copy of `updater.json` is built before the checksum is known, the
 manifest inside the archive may differ from the repository manifest; the updater always reads the
