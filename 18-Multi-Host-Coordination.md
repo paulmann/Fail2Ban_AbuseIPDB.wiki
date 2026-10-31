@@ -1,6 +1,6 @@
 # Multi-Host Coordination (one AbuseIPDB account, several servers)
 
-*Optional feature, added in 1.3.0. With the default `mode = none` nothing changes: every node reports for itself, exactly as before.*
+*Optional feature, added in 1.3.0 and made two-way in 1.4.0. With the default `mode = none` nothing changes: every node reports for itself, exactly as before.*
 
 ---
 
@@ -13,17 +13,20 @@ AbuseIPDB limits are **per account**, not per host:
 
 If five protected servers each run the reporter with the **same** key, the account budget is spent five times faster, and two hosts can report the same address inside the forbidden window. Coordination makes exactly one node talk to the API.
 
+The second problem is not about the budget: an attacker banned on one host is still free to attack the others. Since 1.4.0 a sync is **two-way** - the follower sends its bans and receives back the bans it is missing (applied locally) plus the addresses the cluster has already reported (so nothing is reported twice).
+
 ```
-        follower (web-1)               follower (mail-1)
-   fail2ban -> queue (SQLite)      fail2ban -> queue (SQLite)
-                 |                              |
-                 |  POST /v1/push (secret)      |
-                 +--------------+---------------+
-                                |
-                                v
-                     leader (edge-1)  abuseipdb-coord
-                        queue (SQLite) -> abuseipdb-report -> AbuseIPDB API
-                        holds the API key, owns the rate limits
+        follower (web-1)                    follower (mail-1)
+   fail2ban -> queue (SQLite)          fail2ban -> queue (SQLite)
+        |  ^                                |  ^
+        |  +- to_ban: ban them here          |  +- to_ban / recently_reported
+        |     recently_reported: don't report|
+        +------------> POST /v1/sync <-------+
+                            |
+                            v
+                 leader (edge-1)  abuseipdb-coord
+                    queue (SQLite) -> abuseipdb-report -> AbuseIPDB API
+                    holds the API key, owns the account limits
 ```
 
 ## Roles
@@ -31,40 +34,78 @@ If five protected servers each run the reporter with the **same** key, the accou
 | `[coordination] mode` | Behaviour |
 |---|---|
 | `none` (default) | standalone: this node reports for itself. Identical to 1.2.x. |
-| `leader` | reports as usual **and** runs `abuseipdb-coord` to accept pushed events. Holds the API key. |
-| `follower` | never calls the API, needs no API key: the worker pushes its queued events to the leader and marks them delivered. |
+| `leader` | reports as usual **and** runs `abuseipdb-coord` to answer follower syncs. Holds the API key. |
+| `follower` | never calls the API and needs no API key: pushes its queued bans, applies the bans it is told about, keeps the "already reported" cache. |
 
-A follower's `abuseipdb-report` run does one thing: `POST /v1/push` with a batch of events. If the push fails, nothing is marked, the events stay queued and the next timer tick retries them. A leader outage delays reports; it never loses them.
+A follower's `abuseipdb-report` run is one sync request. If it fails, nothing is marked, the events stay queued and the next timer tick retries them. A leader outage delays reports; it never loses them.
 
 ## Configuration
 
 ```ini
 [coordination]
-# none | leader | follower
-mode = none
-# human name of this node; appears in the leader's log
-node_id = server1
-# follower only: where the leader listens
-leader_url = http://10.0.0.5:8765
-# shared secret, mode 600, identical on every node
-shared_secret_file = /etc/abuseipdb/.coord.secret
-# leader only: where the endpoint listens and on which port
-coord_bind = 127.0.0.1
+mode = none                    # none | leader | follower
+node_id = server1              # name in the leader's log
+leader_url =                   # follower only: http://10.0.0.5:8765
+shared_secret_file = /etc/abuseipdb/.coord.secret   # mode 600, same everywhere
+coord_bind = 127.0.0.1         # leader only; 0.0.0.0 only behind a firewall
 coord_port = 8765
-# how many events one push carries (1-500)
-push_batch_size = 50
+push_batch_size = 50           # events per sync
+sync_bans = yes                # follower applies remote bans
+max_remote_bans_per_run = 20   # safety rail per run (ceiling 200)
+peer_dedupe_window = 900       # "already reported" window, seconds
+max_sync_bans = 50             # leader: bans per answer
 ```
 
-An unknown `mode` value is treated as `none`, so a typo can never turn a node into a follower of nobody. The coordination HTTP timeout reuses `[abuseipdb] timeout`.
+| Key | Default | Meaning |
+|---|---|---|
+| `mode` | `none` | role of this node; an unknown value is treated as `none` |
+| `node_id` | *(empty)* | name used in logs and in the leader's status |
+| `leader_url` | *(empty)* | base URL of the leader, `http://` or `https://` only |
+| `shared_secret_file` | `/etc/abuseipdb/.coord.secret` | file with the shared secret (mode 600) |
+| `coord_bind` | `127.0.0.1` | address the leader endpoint binds to |
+| `coord_port` | `8765` | port of the leader endpoint |
+| `push_batch_size` | `50` | events per sync (1-500, hard cap 500) |
+| `sync_bans` | `yes` | follower applies remote bans; `no` only syncs events and the cache |
+| `max_remote_bans_per_run` | `20` | cap on bans applied in one run (hard ceiling 200) |
+| `peer_dedupe_window` | `900` | seconds an address counts as "already reported" |
+| `max_sync_bans` | `50` | cap on bans the leader puts into one answer |
 
-### Editing the section safely
+Coordination calls reuse `[abuseipdb] timeout`.
 
-The configuration shipped by the installer already contains `[coordination]`, and appending a second section makes `configparser` fail. Use the helper from the source tree; it rewrites only the keys you pass, keeps every comment and preserves the 600 mode:
+## Two-way sync
 
-```bash
-sudo python3 tools/set_coordination.py --config /etc/abuseipdb/reporter.conf \
-    --mode leader --node-id edge-1 --bind 0.0.0.0 --port 8765
+Request (follower -> leader, `POST /v1/sync`):
+
+```json
+{
+  "node_id": "web-1",
+  "since": 1793481600,
+  "events": [{"ip": "198.51.100.7", "jail": "sshd", "event_time": 1793481612,
+              "bantime": 3600, "failures": 5}]
+}
 ```
+
+Answer (leader -> follower):
+
+```json
+{
+  "ok": true, "node_id": "edge-1",
+  "accepted": 1, "inserted": 1, "rejected": 0,
+  "recently_reported": {"203.0.113.9": 1793481500},
+  "to_ban": [{"ip": "198.51.100.10", "jail": "sshd",
+              "event_time": 1793481400, "bantime": 86400}],
+  "next_since": 1793481620
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `accepted` / `inserted` / `rejected` | what happened to the pushed events. The leader applies its own filters (valid address, `[ignore] ranges`, `skip_jails`), so a follower cannot make it report something it would never report itself |
+| `recently_reported` | addresses reported inside `peer_dedupe_window`; the follower stores them in its own cache |
+| `to_ban` | bans created after the follower's `since` that did **not** come from that follower: the leader's own plus the ones other nodes pushed |
+| `next_since` | the new cursor. If the answer is lost, the follower repeats the request: `to_ban` is idempotent ("already banned") and the leader's 5-minute deduplication absorbs repeated events |
+
+The first sync adopts the leader's bans from the **last two hours** (bounded by `max_sync_bans`), not its whole queue history - a new node should not replay thousands of old bans in one tick. `POST /v1/push` still answers, so a 1.3.x follower keeps working.
 
 ## Create the shared secret
 
@@ -74,116 +115,123 @@ One generated value, copied to every node:
 openssl rand -hex 32 | sudo tee /etc/abuseipdb/.coord.secret >/dev/null
 sudo chmod 600 /etc/abuseipdb/.coord.secret
 sudo chown root:root /etc/abuseipdb/.coord.secret
-
-# verify: this hash must be identical on every node
-sha256sum /etc/abuseipdb/.coord.secret
+sha256sum /etc/abuseipdb/.coord.secret        # must be identical everywhere
 ```
 
-The reporter never prints the value: `abuseipdb-coord --check` and `abuseipdb-report --coord-status` only report `secret: present` or `MISSING`.
+Do not edit `[coordination]` by hand if the section already exists - a second section makes `configparser` fail. Use the helper from the source tree:
+
+```bash
+sudo python3 tools/set_coordination.py --config /etc/abuseipdb/reporter.conf \
+    --mode leader --node-id edge-1 --bind 0.0.0.0 --port 8765
+```
 
 ## Leader setup
 
 ```bash
-# 1. the leader also reports, so it needs the API key as usual
-sudo /usr/local/sbin/abuseipdb-report --check-key
-
-# 2. write the section
-sudo python3 tools/set_coordination.py --config /etc/abuseipdb/reporter.conf \
-    --mode leader --node-id edge-1 --bind 0.0.0.0 --port 8765
-
-# 3. validate and start the endpoint
-sudo /usr/local/sbin/abuseipdb-coord --check
+sudo /usr/local/sbin/abuseipdb-report --check-key        # the leader reports, so it needs the key
+sudo /usr/local/sbin/abuseipdb-coord --check             # config and secret, exit 0/2
 sudo systemctl enable --now abuseipdb-coord.service
 
-# 4. verify locally
 curl -s -H "X-Coord-Secret: $(sudo cat /etc/abuseipdb/.coord.secret)" \
      http://127.0.0.1:8765/v1/status
 ```
 
-`abuseipdb-coord.service` is installed by `install.sh` but **never enabled**: an endpoint nobody asked for must not open a port. Enable it only on the leader.
-
-The endpoint binds `127.0.0.1` by default. If followers come over the network, either set `coord_bind` to a private address or keep `0.0.0.0` and restrict the port with a firewall:
-
-```bash
-iptables -A INPUT -p tcp --dport 8765 -s 10.0.0.0/24 -j ACCEPT
-iptables -A INPUT -p tcp --dport 8765 -j DROP
-```
+`abuseipdb-coord.service` is installed by `install.sh` but **never enabled**: an endpoint nobody asked for must not open a port.
 
 ## Follower setup
 
 ```bash
-# 1. no API key needed on a follower
 sudo python3 tools/set_coordination.py --config /etc/abuseipdb/reporter.conf \
     --mode follower --node-id web-1 --leader-url http://10.0.0.5:8765
 
-# 2. check the path end to end
-sudo /usr/local/sbin/abuseipdb-report --coord-status   # prints the leader's status
-sudo /usr/local/sbin/abuseipdb-report --dry-run        # prints what would be pushed
-sudo /usr/local/sbin/abuseipdb-report                  # pushes one batch
-sudo /usr/local/sbin/abuseipdb-report --stats          # "waiting for push" counter
+sudo /usr/local/sbin/abuseipdb-report --coord-status   # leader status, cursor, cache
+sudo /usr/local/sbin/abuseipdb-report --dry-run        # events that would be pushed
+sudo /usr/local/sbin/abuseipdb-report                  # one sync (push + apply)
+sudo /usr/local/sbin/abuseipdb-report --stats          # pending / pushed / cache
 ```
 
-The timer or cron job stays as it is: the follower's worker *is* the pusher.
+`fail2ban-client` must be in `PATH` (it ships with fail2ban) and the jails named in `to_ban` must exist locally. A ban for an unknown jail is logged and skipped, never retried in a loop.
 
-## What the leader does with pushed events
+## Report deduplication
 
-The leader applies the same filters as its own enqueue path: the address must parse, must not be inside `[ignore] ranges`, and the jail must not be in `skip_jails`. The response counts what happened:
+`reported_cache(ip, reported_at, source)` is written locally:
 
-```json
-{"accepted": 3, "inserted": 2, "rejected": 1}
-```
+* the leader records its own successful reports there and sends them out;
+* a follower merges `recently_reported` from every answer;
+* before reporting an address the node checks the cache; a hit inside `peer_dedupe_window` means "somebody already reported it" - the events are marked reported locally and **no API call is made**;
+* timestamps from a peer are clamped to *now*, so a broken clock (or a hostile peer) cannot block an address for years.
 
-Duplicates collapse through the normal 5-minute deduplication window, which makes a lost acknowledgement harmless: the follower retries, the leader answers `inserted: 0`, and the follower marks the events as delivered.
+This matters most right after a role change: a follower promoted to leader will not re-report addresses the cluster reported minutes ago.
+
+## Ban propagation
+
+`to_ban` entries are applied with `fail2ban-client set <jail> banip <address>` - no shell is involved.
+
+| Rail | Effect |
+|---|---|
+| the address must parse | garbage from a peer is ignored |
+| `[ignore] ranges` | private, loopback, documentation and your own trusted networks are never banned |
+| own `server_ip` | a node never bans the address it reports from |
+| jail name must match `^[A-Za-z0-9._@-]{1,64}$` | nothing shell-like ever reaches the command |
+| `max_remote_bans_per_run` (20, ceiling 200) | one sync cannot flood a node with bans |
+| no unban, ever | the feature can only add bans; nothing can lift one |
+
+`sync_bans = no` disables propagation on a node entirely (events and the cache still sync). A ban the node already has produces `already banned` and is counted as not applied - harmless.
 
 ## Failover (deliberate, manual)
 
-There is no election, no lease file and no hidden consensus — their failure modes are worse than the outage they try to hide.
+There is no election and no lease on purpose. A lease file on shared storage looks automatic but cannot be made safe without an atomic compare-and-swap: two nodes renewing it concurrently both believe they are the leader, and a split brain spends the account budget twice while breaking the per-IP interval. A manual switch is slower and always correct.
 
 1. On the broken leader: `systemctl stop abuseipdb-coord`, then stop the worker if the host is unusable.
 2. On the new leader: copy `/etc/abuseipdb/.abuseipdb.key` and `/etc/abuseipdb/.coord.secret`, set `mode = leader` with its own `node_id`, start `abuseipdb-coord`, check `--check-key`.
 3. On every follower: point `leader_url` at the new host and run `abuseipdb-report --coord-status`.
 4. On the old leader when it returns: set `mode = follower`, or keep it off. **Never leave two leaders reporting with the same key.**
 
-Queues are local, so nothing is lost during the switch: followers keep retrying and the new leader receives everything that is still pending.
+Queues are local, so nothing is lost: followers keep retrying and the new leader receives everything still pending. The reported cache travels too, so the new leader does not repeat a report the old one made two minutes ago.
 
 ## Security
 
 * The shared secret is a file, mode 600, compared in constant time (`hmac.compare_digest`); a missing or wrong value gets HTTP 403.
-* The endpoint speaks plain HTTP. Bind it to a private interface, restrict it with a firewall or systemd `IPAddressAllow=`, or terminate TLS in front of it.
-* Requests larger than 1 MiB are rejected with 413 before the body is read; one request may carry at most 5000 events.
-* A follower can only enqueue events the leader would accept anyway: it cannot report, ban or unban anything.
-* Rotate the secret by writing the new value on the leader and on every follower; no restart is needed (the file is read on every push).
-* The API key must not exist on followers — in `mode = follower` it is never read.
+* The endpoint speaks plain HTTP. Bind it to a private interface, restrict it with a firewall or systemd (`IPAddressAllow=`), or terminate TLS in front of it. A minimal workable setup: `coord_bind = 10.0.0.5` plus `iptables -A INPUT -p tcp --dport 8765 -s 10.0.0.0/24 -j ACCEPT`.
+* Requests larger than 1 MiB are rejected with 413 before the body is read; the per-request event count is capped at 5000.
+* **Ban propagation is a real power.** A compromised leader can make every follower ban addresses it names - that is why the rails above exist and why the endpoint must not face the internet. A follower can never unban, never report, and never make the leader report something outside its filters.
+* Rotate the secret by writing the new value on the leader and on every follower; no restart is needed (the file is read on every sync).
+* The API key must not exist on followers - with `mode = follower` it is never read.
 
 ## Operations
 
 ```bash
 abuseipdb-coord --check                  # configuration and secret, then exit 0/2
 abuseipdb-coord --bind 10.0.0.5 --port 8765
-abuseipdb-report --coord-status          # role + leader status (followers)
-abuseipdb-report --stats                 # "waiting for push" counter
+abuseipdb-report --coord-status          # role, leader status, cursor, cache size
+abuseipdb-report --stats                 # pending / pushed to leader / reported cache
 journalctl -u abuseipdb-coord -n 50      # leader endpoint
-grep 'coord:' /var/log/abuseipdb-reporter.log
+grep -E 'coord:|already reported' /var/log/abuseipdb-reporter.log
+
+sqlite3 /var/lib/abuseipdb/abuseipdb.sqlite3 \
+  "SELECT ip, reported_at, source FROM reported_cache WHERE ip='198.51.100.7'"
 ```
 
 ## Failure modes
 
 | Symptom | Cause | Action |
 |---|---|---|
-| `follower (HTTP 403 ...)` in the log | secret differs between nodes | compare `sha256sum /etc/abuseipdb/.coord.secret` |
-| `follower (missing shared secret ...)` | file absent, empty or unreadable | create it, mode 600 |
+| `follower (HTTP 403 ...)` | secret differs between nodes | compare `sha256sum /etc/abuseipdb/.coord.secret` |
+| `follower (missing shared secret ...)` | file absent or unreadable | create it, mode 600 |
 | `follower (URLError ...)` | leader down, wrong port, firewall | `curl -H "X-Coord-Secret: ..." http://leader:8765/v1/status` |
-| `waiting for push` grows, leader `pending` stays 0 | follower points at the wrong leader | `--coord-status` on the follower |
-| Leader reports `unpushed` instead of `pending` | the leader itself is configured as a follower | set `mode = leader` |
+| events queue grows, leader `pending` stays 0 | follower points at the wrong leader | `--coord-status` on the follower |
+| `coord: remote ban not applied ... unable to find jail` | the jail does not exist on that node | add the jail there, or narrow `to_ban` with `skip_jails` on the leader |
+| `coord: remote ban cap reached` | more bans in one answer than `max_remote_bans_per_run` | normal after an attack burst; the rest arrives on later ticks |
+| reports stop with `already reported recently` in the log | the address is inside `peer_dedupe_window` | expected - the cluster already reported it |
+| leader logs `not applied ... already banned` | the ban was propagated before | harmless, nothing to fix |
 | Events accepted but never reported | leader has no API key, or the budget is exhausted | `abuseipdb-report --status` on the leader |
-| `coord: warning: mode is 'none'` | endpoint started on a standalone node | set `mode = leader` or stop the endpoint |
 
 ## Interaction with the rest of the design
 
-* `pushed` is a column on `events`, added by an in-place migration: an existing queue is upgraded on first open, never rewritten. Pushed events are no longer "pending" for that node and are removed by the normal `retention_days` cleanup.
-* `--dry-run` on a follower prints the events that would be pushed and changes nothing.
-* `status.json` and the Prometheus textfile keep working: on a follower, `sent` counts delivered events and `pending` counts events that still have to leave the node.
+* `pushed` (1.3.0) marks events delivered to the leader; `origin` (1.4.0) records which node reported a ban, so it is never sent back to that node. Both are added by an in-place migration: an existing queue is upgraded on first open.
+* Pushed events stop being "pending" for that node and are deleted by the normal `retention_days` cleanup; the reported cache is pruned by the same cleanup.
+* `--dry-run` on a follower prints the events that would be pushed and applies nothing - no bans, no cache updates.
+* `status.json` and the Prometheus textfile keep working: on a follower `sent` counts delivered events, `banned` counts remote bans applied, and `pending` counts events that still have to leave the node.
 
 ---
-
-Back to **[Home](Home)** · see also **[Configuration Reference](04-Configuration-Reference)** and **[Troubleshooting](15-Troubleshooting)**.
+*See also: [Configuration Reference](04-Configuration-Reference), [Architecture](03-Architecture), [Troubleshooting](15-Troubleshooting).*

@@ -3,10 +3,10 @@
 > **Asynchronous fail2ban → AbuseIPDB reporting.**
 > Every ban is queued locally in SQLite and turned into a rich, evidence-backed abuse report on a schedule — without slowing down, breaking or flooding the ban path.
 
-[![Version](https://img.shields.io/badge/version-1.3.0-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.4.0-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
 [![CI](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml/badge.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Tests](https://img.shields.io/badge/tests-152%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
+[![Tests](https://img.shields.io/badge/tests-175%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/pyproject.toml)
 
@@ -67,7 +67,7 @@
 - **[Report Anatomy](07-Report-Anatomy)** — categories, comment, attribution, limits
 - **[FAQ](16-FAQ)** — short answers
 - **[Development & Testing](17-Development-and-Testing)** — tests, CI, release process
-- **[Multi-Host Coordination](18-Multi-Host-Coordination)** — leader/follower roles, shared secret, failover
+- **[Multi-Host Coordination](18-Multi-Host-Coordination)** — leader/follower roles, two-way sync (bans travel, reports never repeat), shared secret, manual failover, the rails on remote bans
 
 </td>
 <td valign="top">
@@ -147,3 +147,5 @@ Fail2Ban_AbuseIPDB/
 ---
 
 *Wiki language: English. Every command in this wiki was executed against the published release (v1.1.1) or against a staging installation on a Linux host; measured caveats are marked where they matter.*
+
+
