@@ -52,8 +52,30 @@ Yes: `install.sh --cron`. The worker keeps its own per-IP throttle, so the sched
 does not cause duplicate reports. See [Getting Started](02-Getting-Started#schedule-systemd-timer-vs-cron).
 
 **Can I run it on several servers?**
-Yes. Each server has its own queue and key file. Sharing one API key is possible; per-host keys
-make revocation easier.
+Yes, in two ways. Independently: each server has its own queue and key file, and per-host keys
+make revocation easier. Or **coordinated**: `mode = leader` on one node and `mode = follower` on
+the others means only the leader spends the account budget, bans travel between nodes and a
+report is never sent twice. See [Multi-Host Coordination](18-Multi-Host-Coordination).
+
+**What happens if the leader dies?**
+Nothing automatic by default: followers keep queueing, and the documented manual procedure is
+to move the key and switch the mode. If you want it automatic, `failover = witness` on a third
+host plus `mode = auto` gives a time-limited lease - the lease holder reports, everybody else
+waits, and an expired lease means follower, so a lost arbiter cannot create two leaders.
+
+**Will it ever report Googlebot or GPTBot?**
+Not while `never_report_crawlers = yes` (the default). An address in a published crawler range,
+or one whose reverse DNS - confirmed forward - says Googlebot, Bingbot, Yandex, Applebot,
+Amazonbot or CCBot, is finished locally and never reaches the API. A ban can be lifted; a
+report cannot be deleted, so the rail is deliberately on. A skip shows up as
+`crawlers_skipped` and as a Zabbix trigger, because it means a fail2ban rule banned a good bot.
+See [Good Bots](20-Good-Bots).
+
+**How do I monitor it without Zabbix?**
+`abuseipdb-report --metrics` prints a Prometheus document, every run writes `metrics.prom` and
+`metrics.json`, and `--metric <name>` prints one value for a cron check. With Zabbix, the
+repository ships a ready template (22 items, 9 triggers, one service per server):
+[Monitoring and Zabbix](19-Monitoring-and-Zabbix).
 
 **How do I see what would be sent before it is sent?**
 `/usr/local/sbin/abuseipdb-report --dry-run` prints the JSON payloads without calling the API.
@@ -86,7 +108,7 @@ documentation IP or a real attacker IP from logs. See [Verification](11-Fail2Ban
 `sudo ./install.sh --uninstall` keeps config, queue and key. `--purge` deletes them.
 
 **Where are the tests?**
-`tests/` (88 unit/integration tests), plus CI on Python 3.9–3.13, shellcheck and staged
+`tests/` (250 unit tests), plus CI on Python 3.9–3.13, shellcheck and staged
 install/uninstall. See [Development & Testing](17-Development-and-Testing).
 
 **Is it really dependency-free?**

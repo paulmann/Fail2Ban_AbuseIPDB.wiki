@@ -99,6 +99,19 @@ Fields:
 If you need fully neutral reports, set `attribution = no`; the report then contains only
 evidence.
 
+## When no report is sent
+
+A queued ban does not always become a report, and every reason is counted and logged:
+
+| Reason | Visible as |
+|---|---|
+| the same address was reported less than 20 minutes ago (`min_interval_ip`) | `skipped` |
+| the daily or per-run budget is spent | `stopped`, `pending` stays |
+| a node of the cluster already reported it (`peer_dedupe_window`) | `skipped`, event finished locally |
+| the address is in `[ignore] ranges` | never queued |
+| the commit failed validation (400/422) | `invalid`, never retried |
+| the address belongs to a verified crawler | `crawlers_skipped` - see [Good Bots](20-Good-Bots) |
+
 ## Timestamp
 
 The provided `timestamp` is the **first** queued ban for that IP. If an event stayed in the

@@ -360,7 +360,8 @@ budget, and nobody holding the lease.
 ## Verifying it on a real host
 
 `tools/verify-failover-tls.sh` checks all of the above in a temporary directory on a
-Linux host, with the installed configuration untouched. Measured on 5.35 for 1.5.2:
+Linux host, with the installed configuration untouched. Measured on 5.35 with 1.5.2;
+the same paths run unchanged in 1.6.1:
 
 | Step | Result |
 |---|---|

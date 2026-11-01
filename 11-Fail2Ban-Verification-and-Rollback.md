@@ -205,6 +205,21 @@ install -m 600 /dev/stdin /etc/abuseipdb/.abuseipdb.key <<< "KEY"
 /usr/local/sbin/abuseipdb-report --check-key
 ```
 
+## Verify the newer parts (1.5+)
+
+```bash
+abuseipdb-report --version                       # 1.6.1 or newer
+abuseipdb-report --metric pending_events         # a number, not "unknown metric"
+abuseipdb-report --metrics | head -3             # info{version=...,mode=...,tls=...}
+abuseipdb-report --crawler-check 66.249.66.5     # crawler (published google range)
+abuseipdb-report --coord-status                  # mode, effective role, lease, leader answer
+systemctl is-active abuseipdb-witness 2>/dev/null || true   # only with failover = witness
+```
+
+With the Zabbix module installed, `zabbix_agentd -t
+'fail2ban.abuseipdb.metric[pending_events]'` (as the agent user) must answer a number;
+`tools/zabbix-drill.ps1` proves that a tagged problem moves the service.
+
 ## Acceptance checklist
 
 - [ ] `fail2ban-client -t` is OK
@@ -217,6 +232,8 @@ install -m 600 /dev/stdin /etc/abuseipdb/.abuseipdb.key <<< "KEY"
 - [ ] a real report returns `200`
 - [ ] the report is visible through the AbuseIPDB check API
 - [ ] the timer/cron is active
+- [ ] `--metric pending_events` answers a number (not `unknown metric`)
+- [ ] `--crawler-check 66.249.66.5` says `crawler`
 - [ ] backups exist (`/var/backups/fail2ban-abuseipdb/`, your own fail2ban backup)
 
 ---

@@ -83,7 +83,17 @@ fail2ban-client get sshd actions
 
 # 4. schedule
 systemctl list-timers abuseipdb-report.timer
+
+# 5. version, one metric, and the crawler rail
+/usr/local/sbin/abuseipdb-report --version
+/usr/local/sbin/abuseipdb-report --metric pending_events     # one number, exit 2 on an unknown name
+/usr/local/sbin/abuseipdb-report --crawler-check 66.249.66.5 # crawler (published google range)
 ```
+
+Optional parts, each one command away: [monitoring and Zabbix](19-Monitoring-and-Zabbix)
+(`--metrics`, service tree), [coordination](18-Multi-Host-Coordination) for several servers
+on one account, and [good bots](20-Good-Bots) - the rail that keeps a crawler out of a
+public report.
 
 ## Produce the first report
 

@@ -28,7 +28,7 @@ Fail2Ban_AbuseIPDB/
 ├─ fail2ban/action.d/abuseipdb-async.conf
 ├─ fail2ban/jail.d/50-...example
 ├─ systemd/  cron/  logrotate/
-├─ tests/                      183 unit tests + integration against a mock API
+├─ tests/                      250 unit tests + integration against a mock API
 ├─ tools/mock_abuseipdb.py     local AbuseIPDB stand-in
 ├─ docs/                       INSTALL, CONFIGURATION, ARCHITECTURE, UPDATE, TROUBLESHOOTING, COORDINATION
 ├─ updater.json                release manifest (version, tarball URL, SHA-256)

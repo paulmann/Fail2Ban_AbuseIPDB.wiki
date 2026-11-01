@@ -115,8 +115,13 @@ fail2ban ──► nftables ban (instant)
 | 🔑 **Key file** | `/etc/abuseipdb/.abuseipdb.key` (mode 600), never part of config, code or release archive. |
 | 👋 **First-run wizard** | No key? An interactive run asks once and saves it; systemd/cron never hangs. |
 | 🔄 **Self-update** | `abuseipdb-upgrade --check/--upgrade`, SHA-256-verified release archives, key/config/queue preserved. |
+| 🏢 **Several servers, one account** | Optional `leader` / `follower` roles: only one node reports, bans travel between nodes, reports never repeat. |
+| 🔁 **Automatic failover (optional)** | `mode = auto` + a small witness arbiter hands a time-limited lease to exactly one node; a lost arbiter can never make two leaders. |
+| 🔒 **Encrypted coordinator** | TLS and mutual TLS from the standard library - no extra package, no reverse proxy required. |
+| 📊 **Monitoring built in** | `--metrics` / `--metric`, `metrics.prom` + `metrics.json`, `GET /v1/health`, and a ready Zabbix module (22 items, 9 triggers). |
+| 🤖 **Polite to good bots** | An address from a published crawler range, or one verified by reverse DNS, is never reported - a ban can be lifted, a report cannot. |
 | 📣 **Self-advertising footer** | Every report ends with `Reported via Fail2Ban_AbuseIPDB Monitor: …` (configurable). |
-| 🧪 **Tested** | 88 unit/integration tests, shellcheck, staged install and a real self-update in CI. |
+| 🧪 **Tested** | 250 unit tests, shellcheck, staged install and a real self-update in CI. |
 
 ## Requirements (short)
 

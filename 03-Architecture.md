@@ -35,6 +35,12 @@ flowchart LR
 | `src/abuseipdb_reporter/updater.py` | manifest check, SHA-256 verify, safe extraction, installer call |
 | `bin/abuseipdb-report` | worker CLI (`--stats`, `--dry-run`, `--check-key`, `--setup`, `--key-status`) |
 | `bin/abuseipdb-upgrade` | self-update CLI (`--check`, `--upgrade`, `--json`, `--dry-run`) |
+| `src/abuseipdb_reporter/cli.py` | one argument parser for all entry points, including `--metrics`, `--metric`, `--crawler-*`, `--coord-status` |
+| `src/abuseipdb_reporter/status.py` | run counters to `status.json` |
+| `src/abuseipdb_reporter/metrics.py` | the full snapshot as Prometheus text and JSON |
+| `src/abuseipdb_reporter/coordination.py`, `coord_server.py`, `bin/abuseipdb-coord` | two-way sync, leader filters, remote bans, TLS, `/v1/{sync,status,health}` |
+| `src/abuseipdb_reporter/witness.py`, `witness_client.py`, `bin/abuseipdb-witness` | optional failover arbiter: a time-limited leadership lease |
+| `src/abuseipdb_reporter/crawlers.py`, `crawler_ranges.py` | the crawler rail: published ranges plus reverse DNS with forward confirmation |
 
 ## Ban path
 
@@ -116,6 +122,25 @@ Properties:
 | 429 other | daily/global limit | stop the run, keep everything pending |
 | 400 / 422 | invalid report | mark invalid, never retry |
 | 5xx / timeout | transient | increment attempts, retry later; after 10 attempts mark “gave up” |
+
+## Monitoring surface
+
+Every run rewrites `status.json` (run counters) and, atomically, `metrics.prom` plus
+`metrics.json` (the whole snapshot: queue, budget, coordination counters, role, lease,
+last run). `--metrics` prints the document on demand, `--metric <name>` prints one value -
+from the file when the key is there, from a live snapshot otherwise, so an upgrade never
+leaves an item unsupported. The leader and the arbiter both answer `GET /v1/health`
+without a secret; `/v1/status` adds the queue. Ready Zabbix module (22 items, 9 triggers,
+one service per server): [Monitoring and Zabbix](19-Monitoring-and-Zabbix).
+
+## Crawler rail
+
+A ban can be lifted; an AbuseIPDB report cannot be deleted. Before a report is built the
+address is checked against the publishers' machine-readable ranges (Google, OpenAI) and,
+in addition, by reverse DNS with forward confirmation (Bing, Yandex, Apple, Amazon,
+Common Crawl, ByteDance, Perplexity). A match finishes the event locally: no API call, one
+log line, `crawlers_skipped` in the status. No user-agent is trusted, and no whole cloud is
+whitelisted. Details and the measured situation: [Good Bots](20-Good-Bots).
 
 ## Key file and updater
 

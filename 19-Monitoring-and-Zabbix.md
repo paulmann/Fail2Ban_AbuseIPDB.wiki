@@ -144,7 +144,7 @@ abuseipdb-report --metric coord_last_sync_age_seconds | awk '$1 > 2700 { exit 1 
   busy - a single missed poll is not worth an alert, so the "no run for 2 hours"
   trigger is the one that pages.
 * **Check the name the agent asks for.** The snapshot stores `accepted_total`, the
-  template asks for `coord_accepted_total`; before 1.5.2 nine of twenty-one items
+  template asks for `coord_accepted_total`; before 1.5.2 nine of the then twenty-one items
   answered `unknown metric` because of that difference. `--metric` accepts both
   spellings now, and a test resolves every generated item name against a real
   snapshot.
