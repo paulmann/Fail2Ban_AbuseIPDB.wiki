@@ -189,3 +189,30 @@ in sync with the published release and mark anything unverified.
 ---
 
 **Next:** [Home](Home) · [FAQ](16-FAQ) · [Repository](https://github.com/paulmann/Fail2Ban_AbuseIPDB)
+
+## What the tests do not prove (and what does)
+
+237 unit tests run without root, without network and without fail2ban. They cannot
+answer three questions, and pretending otherwise is how a green build ships a broken
+rollout:
+
+| Question | What answers it |
+|---|---|
+| does the agent actually return a value? | `zabbix_agentd -t 'fail2ban.abuseipdb.metric[pending_events]'` as the agent user |
+| does a tagged problem move the service? | `tools/zabbix-drill.ps1` (status `-1` → `4`) |
+| does the arbiter behave on a real host? | `tools/verify-failover-tls.sh` |
+
+That last script found two defects after the unit tests were green:
+
+* the arbiter answered `404` on `/v1/health` although the documentation promised it;
+* nine of twenty-one Zabbix items answered `unknown metric`, because the snapshot
+  stores `accepted_total` while the template asks for `coord_accepted_total`.
+
+Both are covered now by tests derived from the *generated* template, so the same
+mismatch cannot come back silently.
+
+Two traps when writing such a check: a fixed `sleep` after starting a server races
+with the interpreter start (and the probe then talks to the *previous* instance), and
+`pkill -f <name>` matches the checking shell itself when the pattern appears in its
+command line. Free the port by socket owner (`ss -lntpH`) and wait for it to open and
+close.

@@ -86,6 +86,30 @@ default `mode = none` nothing changes. Full guide:
 | `peer_dedupe_window` | `900` | seconds an address counts as "already reported" by the cluster |
 | `max_sync_bans` | `50` | leader: cap on bans carried by one sync answer |
 
+## New in 1.5.x
+
+| Key | Default | Meaning |
+|---|---|---|
+| `sync_attempts` | `3` | follower: attempts per run before giving up until the next tick |
+| `sync_retry_base` | `1.0` | follower: base delay of the exponential backoff, seconds |
+| `failover` | `none` | `none` (manual) or `witness` (an arbiter grants the lease) |
+| `witness_url` | *(empty)* | where `abuseipdb-witness` listens |
+| `witness_timeout` | `5` | lease request timeout, seconds |
+| `lease_ttl` | `1800` | how long a granted lease stays valid; must exceed the timer interval |
+| `lease_state_path` | `/var/lib/abuseipdb/witness-lease.json` | arbiter state file |
+| `tls_cert`, `tls_key` | *(empty)* | switch the coordinator endpoint to HTTPS |
+| `tls_client_ca` | *(empty)* | require a client certificate (mTLS) |
+| `tls_ca` | *(empty)* | follower: CA to trust (a self-signed certificate works) |
+| `tls_verify` | `yes` | follower: verify the leader certificate |
+| `tls_client_cert`, `tls_client_key` | *(empty)* | follower: client certificate for mTLS |
+| `metrics_textfile` | `/var/lib/abuseipdb/metrics.prom` | Prometheus snapshot |
+| `metrics_json_path` | `/var/lib/abuseipdb/metrics.json` | JSON snapshot read by `--metric` |
+| `mode` | `none` | `none`, `leader`, `follower` or `auto` |
+
+Every key above lives in `[coordination]` except the two `metrics_*` ones, which live
+in `[abuseipdb]`. All of them are optional: the defaults keep a standalone host
+exactly as it was.
+
 ## `[ignore]`
 
 `ranges` — comma/whitespace separated CIDR list that must never be reported.

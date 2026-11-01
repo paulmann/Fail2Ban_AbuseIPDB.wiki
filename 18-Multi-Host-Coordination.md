@@ -34,6 +34,7 @@ bans it is missing.
 | `none` (default) | standalone: every node reports for itself. Identical to 1.2.x. |
 | `leader` | reports as usual **and** runs `abuseipdb-coord` to answer follower syncs. Holds the API key. |
 | `follower` | never calls the API and needs no API key: pushes its queued bans, applies the bans it is told about, keeps the "already reported" cache. |
+| `auto` | candidate: leader while it holds the failover lease, follower otherwise. Needs `failover = witness`; without it the node is a follower, never a silent leader. |
 
 A follower's `abuseipdb-report` run is one sync request. If it fails, nothing is
 marked, the events stay queued and the next timer tick retries them - a leader
@@ -262,6 +263,119 @@ Rails, in order:
 `sync_bans = no` disables propagation on a node entirely (events and the
 reported-cache still sync). A ban the node already has produces
 `already banned` and is counted as not applied - harmless.
+
+## Failover: manual or with an arbiter
+
+**Manual (default).** Copy the key and the shared secret to the new leader, set
+`mode = leader` with its own `node_id`, start `abuseipdb-coord`, point every follower's
+`leader_url` at it, and set the old leader to `mode = follower` when it returns. Never
+leave two leaders reporting with one key.
+
+**Automatic (`mode = auto` + `failover = witness`).** A tiny service
+(`abuseipdb-witness`, stdlib, one file, no state besides the lease) decides who may
+report:
+
+```
+node-a (auto) ──POST /v1/lease {node_id, ttl}──►  abuseipdb-witness
+node-b (auto) ◄── {granted: true|false, owner, expires, term} ──┘
+```
+
+* the arbiter is the **only** writer of the lease, so it cannot grant it twice;
+* it never revokes - it refuses the next renewal and the lease runs out;
+* a node that cannot reach the arbiter keeps a lease it already holds until it
+  expires, because nobody else can have been granted it before then;
+* an expired or missing lease means **follower**; there is no path where a lost
+  arbiter produces two leaders;
+* the state file survives a restart, so restarting the arbiter does not hand
+  leadership to a second node.
+
+```bash
+# on a third host (not a candidate), same secret as the cluster
+sudo abuseipdb-witness --check
+sudo systemctl enable --now abuseipdb-witness.service
+
+# on every candidate
+#   [coordination]
+#   mode = auto
+#   failover = witness
+#   witness_url = http://10.0.0.9:8765
+#   lease_ttl = 1800            # must exceed the timer interval
+abuseipdb-report --coord-status      # exactly one node says "effective role: leader"
+```
+
+Every candidate needs the API key, because any of them can become the leader. That is
+the price of automatic failover; with `failover = none` only the designated leader
+needs it.
+
+A lease file on shared storage is deliberately **not** implemented: two nodes renewing
+one file concurrently both believe they are the leader, which is exactly the split
+brain this avoids.
+
+## TLS
+
+TLS comes from the standard library - no extra package:
+
+```ini
+[coordination]
+# leader
+tls_cert = /etc/abuseipdb/tls/cert.pem
+tls_key  = /etc/abuseipdb/tls/key.pem
+tls_client_ca = /etc/abuseipdb/tls/ca.pem     # optional: require client certificates
+
+# follower
+leader_url = https://10.0.0.5:8765
+tls_ca = /etc/abuseipdb/tls/ca.pem            # a self-signed certificate works as its own CA
+#tls_client_cert = /etc/abuseipdb/tls/client.pem
+#tls_client_key  = /etc/abuseipdb/tls/client-key.pem
+```
+
+TLS 1.2 is the floor, the certificate is verified against the system store plus
+`tls_ca`, and `tls_verify = no` exists for a test rig only (it disables the hostname
+check too). To terminate TLS elsewhere, keep `coord_bind = 127.0.0.1` and put nginx or
+Caddy in front - the secret still travels in `X-Coord-Secret`.
+
+## Health, metrics and monitoring
+
+* `GET /v1/health` answers **without** the shared secret (role, mode, TLS, lease) - the
+  coordinator and the arbiter both serve it;
+* `GET /v1/status` (secret required) adds the queue and the counters;
+* `abuseipdb-report --metrics` prints Prometheus text, `--metric <name>` prints one
+  value, and every run writes `metrics.json` + `metrics.prom`;
+* a ready **Zabbix** module (template, agent key, service tree) is described in
+  [Monitoring and Zabbix](19-Monitoring-and-Zabbix).
+
+Alerts worth having: no run for two hours, a follower that has not synced for 45
+minutes, consecutive sync failures, `leader_up = 0`, a growing queue, an exhausted
+budget, and nobody holding the lease.
+
+## Retries and a bad `fail2ban-client`
+
+* a failed sync is retried `sync_attempts` times inside one run with exponential
+  backoff (`sync_retry_base`); a `4xx` is not retried, because a wrong secret does not
+  fix itself. Events stay queued: a leader outage delays reports, it never loses them;
+* the declared jail list is cached for an hour and **survives a failed
+  `fail2ban-client status`** (valid up to 24 hours); an empty answer never overwrites a
+  known list, so a fail2ban restart does not turn into a flood of ban requests.
+
+## Verifying it on a real host
+
+`tools/verify-failover-tls.sh` checks all of the above in a temporary directory on a
+Linux host, with the installed configuration untouched. Measured on 5.35 for 1.5.2:
+
+| Step | Result |
+|---|---|
+| arbiter health, no secret | `200 {"ok": true, "role": "witness", "persisted": true}` |
+| node-a asks for the lease | `200 {"granted": true, "owner": "node-a", "term": 1}` |
+| node-b asks while held | `409 {"granted": false, ...}` |
+| wrong secret | `403` |
+| arbiter restart | lease still `node-a`, same term |
+| TLS, certificate untrusted | handshake fails (`http=000`) |
+| TLS, certificate as CA | `200` |
+| follower sync to a closed port | 2 attempts, `coord_sync_failures = 1`, `leader_up = -1` |
+| coordinator `/v1/health` over TLS | `200`, `tls: true` |
+| coordinator `/v1/status`, no secret | `403` |
+| one signed sync | `200 accepted: 1, inserted: 0, rejected: 1` (documentation address in `[ignore] ranges`) |
+| `auto` without `witness_url` | `effective role: follower` |
 
 ## Failover (deliberate, manual)
 

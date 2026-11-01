@@ -243,3 +243,19 @@ For fail2ban-only rollback see [§2](#2-fail2ban-configuration-test-fails).
 ---
 
 **Next:** [FAQ](16-FAQ) · [Verification & Rollback](11-Fail2Ban-Verification-and-Rollback) · [Agent prompts: operations](14-Agent-Prompts-Operations-and-Audit)
+
+## Monitoring and coordination symptoms (1.5.x)
+
+| Symptom | Likely cause | Action |
+|---|---|---|
+| Zabbix item `ZBX_NOTSUPPORTED` | the agent cannot run the CLI | `sudo -u zabbix zabbix_agentd -t 'fail2ban.abuseipdb.metric[pending_events]'` |
+| item returns `unsupported` as a value | `--metric` got a name the snapshot does not have | `abuseipdb-report --metric <name>` - unknown names exit 2 with a message |
+| every value `0` on a busy host | the reporter never ran, so no snapshot exists | `abuseipdb-report --stats`, check the timer |
+| `coord_sync_failures` climbing | wrong secret, wrong `leader_url`, network | `abuseipdb-report --coord-status` prints the leader answer or "unreachable" |
+| `leader_up = 0` | the leader did not answer | check `abuseipdb-coord` on the leader and the firewall for its port |
+| `lease_held = 0` on every node | nobody holds the failover lease | `abuseipdb-witness --status`; check `witness_url` and the shared secret |
+| a node stays a follower in `auto` | another node holds the lease, or `witness_url` is empty | `--coord-status` prints owner, deadline and error |
+| TLS handshake fails on the follower | certificate not trusted | set `tls_ca` (a self-signed certificate is its own CA) |
+| `address already in use` when restarting an endpoint | an orphan process still holds the port | `ss -lntp | grep <port>`, then `kill <pid>` |
+| service in Zabbix is always green | its problem tags match no trigger | run `tools/zabbix-drill.ps1` - it moves the service when matching works |
+
