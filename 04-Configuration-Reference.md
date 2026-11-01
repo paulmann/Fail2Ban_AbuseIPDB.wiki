@@ -110,6 +110,18 @@ Every key above lives in `[coordination]` except the two `metrics_*` ones, which
 in `[abuseipdb]`. All of them are optional: the defaults keep a standalone host
 exactly as it was.
 
+## `[report]` crawler keys (1.6.0+)
+
+| Key | Default | Meaning |
+|---|---|---|
+| `never_report_crawlers` | `yes` | never report an address in a published crawler range or one whose reverse DNS, confirmed forward, says Googlebot/Bingbot/Yandex/Applebot/Amazonbot/CCBot |
+| `crawler_rdns` | `yes` | confirm by reverse DNS in addition to the published ranges (one lookup per new address, cached for the run) |
+| `crawler_rdns_timeout` | `2.0` | per-lookup DNS timeout, seconds |
+
+A ban can be lifted; an AbuseIPDB report cannot be deleted. A skip is logged, counted in
+`status.json` (`crawlers_skipped`) and exported as
+`abuseipdb_reporter_last_run_crawlers_skipped`. See [Good Bots](20-Good-Bots).
+
 ## `[ignore]`
 
 `ranges` — comma/whitespace separated CIDR list that must never be reported.

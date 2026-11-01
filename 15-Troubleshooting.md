@@ -260,3 +260,10 @@ For fail2ban-only rollback see [§2](#2-fail2ban-configuration-test-fails).
 | service in Zabbix is always green | its problem tags match no trigger | run `tools/zabbix-drill.ps1` - it moves the service when matching works |
 | one item `unsupported`, error `Timeout while executing a shell script` | the agent `Timeout` (3 s) was too short on a busy host | set `Timeout=10` in the agent config; the item recovers on the next poll - measured on 5.35 during a load test |
 
+## A good bot was banned (1.6.0+)
+
+| Symptom | Cause | Action |
+|---|---|---|
+| `crawlers_skipped` above zero, Zabbix "a crawler was banned" fires | a fail2ban rule banned a search/LLM crawler; the report was withheld | find the jail in `/var/log/fail2ban.log`, fix the rule (usually a `deny`/403 that `nginx-forbidden` counts), then `abuseipdb-report --crawler-check <ip>` |
+| a crawler is banned and the rail is off | `never_report_crawlers = no` | turn it back on; a report cannot be deleted |
+| a crawler gets 503 in the access log | `limit_req`, not fail2ban | raise the zone rate or exclude the path; 503 only throttles, it never bans |

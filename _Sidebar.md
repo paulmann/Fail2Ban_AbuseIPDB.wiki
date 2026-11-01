@@ -14,6 +14,7 @@
 - [07 · Report Anatomy](07-Report-Anatomy)
 - [18 · Multi-Host Coordination](18-Multi-Host-Coordination)
 - [19 · Monitoring & Zabbix](19-Monitoring-and-Zabbix)
+- [20 · Good Bots](20-Good-Bots)
 
 ### 🛡️ Fail2Ban (deep dive)
 - [08 · Fundamentals](08-Fail2Ban-Fundamentals)

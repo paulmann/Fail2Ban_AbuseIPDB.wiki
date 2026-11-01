@@ -216,3 +216,27 @@ with the interpreter start (and the probe then talks to the *previous* instance)
 `pkill -f <name>` matches the checking shell itself when the pattern appears in its
 command line. Free the port by socket owner (`ss -lntpH`) and wait for it to open and
 close.
+
+## The crawler rail and what proves it
+
+The rail (`crawlers.py`) is two checks that must agree to be false: published ranges
+(generated, dated) and reverse DNS with forward confirmation. Tests cover the suffix
+matching against lookalikes (`notgooglebot.com`, `google.com.evil.net`), the forward
+confirmation, the config defaults, and the reporter path:
+
+* a queued crawler address must not reach the API and must increment
+  `crawlers_skipped`;
+* with the rail off it must reach the reporting path.
+
+On a host, `tools/check-crawler-rail.sh` proves the same outside the installed
+configuration:
+
+```
+66.249.66.5: crawler (published google range)
+157.55.39.10: crawler (verified crawler: Bingbot (msnbot-157-55-39-10.search.msn.com))
+8.8.8.8: not a crawler
+dry run: skipped=1 crawlers_skipped=1
+```
+
+`tools/update_crawler_ranges.py --check` fails when the published lists moved, so a stale
+range set is visible instead of silently wrong.

@@ -3,10 +3,10 @@
 > **Asynchronous fail2ban → AbuseIPDB reporting.**
 > Every ban is queued locally in SQLite and turned into a rich, evidence-backed abuse report on a schedule — without slowing down, breaking or flooding the ban path.
 
-[![Version](https://img.shields.io/badge/version-1.5.3-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.1-blue.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md)
 [![CI](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml/badge.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)](https://www.python.org/downloads/)
-[![Tests](https://img.shields.io/badge/tests-237%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
+[![Tests](https://img.shields.io/badge/tests-250%20passing-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/tree/main/tests)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/LICENSE)
 [![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen.svg)](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/pyproject.toml)
 
@@ -35,6 +35,7 @@
 4. **[Troubleshooting](15-Troubleshooting)** — diagnosis → action → verification
 5. **[Multi-Host Coordination](18-Multi-Host-Coordination)** — several servers, one AbuseIPDB account
 6. **[Monitoring and Zabbix](19-Monitoring-and-Zabbix)** — is reporting healthy on each server
+7. **[Good Bots](20-Good-Bots)** — search engines and AI crawlers are never banned into a report
 
 </td>
 </tr>
@@ -70,6 +71,7 @@
 - **[Development & Testing](17-Development-and-Testing)** — tests, CI, release process
 - **[Multi-Host Coordination](18-Multi-Host-Coordination)** — leader/follower roles, two-way sync (bans travel, reports never repeat), shared secret, manual failover, the rails on remote bans
 - **[Monitoring and Zabbix](19-Monitoring-and-Zabbix)** — metrics, health endpoint, ready template, service tree
+- **[Good Bots](20-Good-Bots)** — measured crawler status, the never-report rail, firewall ranges
 
 </td>
 <td valign="top">
