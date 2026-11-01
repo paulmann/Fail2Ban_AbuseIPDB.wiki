@@ -80,6 +80,16 @@ repository ships a ready template (22 items, 9 triggers, one service per server)
 **How do I see what would be sent before it is sent?**
 `/usr/local/sbin/abuseipdb-report --dry-run` prints the JSON payloads without calling the API.
 
+**AbuseIPDB shows "Time of submission is different" on my report. Is something wrong?**
+No. The action never calls the network - it writes a queue row, and the worker reports on the
+next timer tick - so the incident time we send is up to 16 minutes older than the moment the
+report is stored, and AbuseIPDB marks that difference. Measured on a real report: 13 min 15 s,
+with a median of 795 s over 25 consecutive reports. The report is accepted and counts normally.
+We keep the incident time on purpose (sending the submission time would misdate the attack and
+contradict the comment). The marker only means trouble if it shows a time *earlier* than the
+incident - then the host clock or fail2ban's database is ahead. Full analysis:
+[Troubleshooting §15](15-Troubleshooting#15-abuseipdb-reports-a-different-submission-time).
+
 **How do I check whether my report reached AbuseIPDB?**
 Use the check API with `-d verbose` and look for your comment/marker in `reports[]`; see
 [Verification](11-Fail2Ban-Verification-and-Rollback#step-10-confirm-on-abuseipdb).

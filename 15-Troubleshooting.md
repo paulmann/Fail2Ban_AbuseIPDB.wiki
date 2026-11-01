@@ -15,6 +15,7 @@
 | HTTP 401 | [§5](#5-http-401-invalid-key) |
 | HTTP 429 | [§6](#6-http-429-rate-limits) |
 | HTTP 400/422 | [§7](#7-http-400422-invalid-report) |
+| AbuseIPDB marks the report time as "different" | [§15](#15-abuseipdb-reports-a-different-submission-time) |
 | queue grows and never drains | [§8](#8-queue-grows-and-never-drains) |
 | timer does not run | [§9](#9-timer-or-cron-does-not-run) |
 | key prompt under systemd | [§10](#10-key-prompt-errors-under-systemd) |
@@ -242,7 +243,99 @@ For fail2ban-only rollback see [§2](#2-fail2ban-configuration-test-fails).
 
 ---
 
-**Next:** [FAQ](16-FAQ) · [Verification & Rollback](11-Fail2Ban-Verification-and-Rollback) · [Agent prompts: operations](14-Agent-Prompts-Operations-and-Audit)
+## 15. AbuseIPDB reports a different submission time
+
+**Symptom.** In the reports table the incident-time cell carries a yellow marker:
+
+> Time of submission is different. This report was submitted at: 2026-11-01 14:51:57
+
+The report itself was accepted (`200`); comment, categories and score are correct.
+
+**What the cell contains.** Three values, not one: the `datetime` attribute holds the
+incident time in **UTC**, the visible text is the same instant in **your account time
+zone**, and the tooltip is the moment AbuseIPDB actually stored the report (also UTC).
+Measured on a real report (id `2093973352`, `35.235.113.173`, jail `nginx-attack-scan`):
+
+| Value | Time |
+|---|---|
+| ban - `enqueue:` in the log, the `timestamp` we sent | `2026-11-01 17:38:42 MSK` = `14:38:42 UTC` |
+| stored - `reported ip=...` in the log, and the tooltip | `2026-11-01 17:51:57 MSK` = `14:51:57 UTC` |
+| difference | 13 min 15 s |
+
+**Why it happens.** The ban path never touches the network: the fail2ban action writes one
+SQLite row (about 0.1 s), and the worker calls the API on a later timer tick. With the
+default `OnUnitActiveSec=16min` the gap is anything up to 16 minutes. Measured over the
+last 25 reports of one production host: median **795 s**, maximum **959 s**, and only 4 of
+25 under a minute - a ban that happens to land on a tick is reported immediately and shows
+no marker. The upstream `abuseipdb.conf` action reports inline, which is why people who use
+it never see this; every queued reporter does.
+
+**It is not a defect.** The report counts, the time inside the comment (`Observed: ...`)
+matches the `timestamp` field, and events older than 23 hours are sent as "now" so a stale
+backlog cannot be published as a historical incident.
+
+**Decision (2026-11-01): keep the incident time.** The alternative - sending the submission
+time so the marker disappears - was rejected: the report would then claim the attack
+happened when it did not, and it would contradict the `Observed:` line of its own comment.
+The 16-minute timer was left unchanged as well; it exists to keep bans cheap, and the
+marker is cosmetic.
+
+**Verify the pairing on any host.** This prints the real lag for the last reports:
+
+```bash
+python3 - <<'PY'
+import re, datetime
+enq, sent = {}, []
+for line in open('/var/log/abuseipdb-reporter.log', errors='replace'):
+    m = re.match(r'(\S+) enqueue: ip=(\S+) jail', line)
+    if m:
+        enq.setdefault(m.group(2), []).append(m.group(1)); continue
+    m = re.match(r'(\S+) reported ip=(\S+)', line)
+    if m:
+        sent.append((m.group(1), m.group(2)))
+def p(s): return datetime.datetime.strptime(s[:19], '%Y-%m-%dT%H:%M:%S')
+lags = []
+for when, ip in sent[-25:]:
+    earlier = [t for t in enq.get(ip, []) if p(t) <= p(when)]
+    if earlier:
+        lags.append((p(when) - p(max(earlier))).total_seconds())
+lags.sort()
+if lags:
+    print('compared %d reports, lag sec: min %.0f median %.0f max %.0f'
+          % (len(lags), lags[0], lags[len(lags)//2], lags[-1]))
+PY
+```
+
+A lag that never exceeds the timer interval is the expected picture.
+
+**When it IS a bug: the tooltip is EARLIER than the incident time.** That means we sent a
+`timestamp` in the future, and AbuseIPDB will store a report for an event that has not
+happened yet. Causes, in order of likelihood:
+
+| Check | What a wrong value means |
+|---|---|
+| the host clock | `date -u` behind your watch: every ban is already "in the future" |
+| the newest row of fail2ban's own database | its rows are ahead of `date -u`: the database was restored from another host, or the clock was wrong when they were written |
+| the log pairing | the `timestamp` field and the comment disagree: the comment was built from a different event |
+
+```bash
+date -u
+# newest ban fail2ban knows about, in UTC - the sqlite3 CLI is often absent, the module is not
+python3 -c "import sqlite3,datetime;db=sqlite3.connect('file:/var/lib/fail2ban/fail2ban.sqlite3?mode=ro',uri=True);print(datetime.datetime.fromtimestamp(db.execute('SELECT MAX(timeofban) FROM bips').fetchone()[0], datetime.timezone.utc))"
+```
+
+Healthy looks like this (measured on 5.35 on 2026-11-01 - both values UTC, roughly a timer
+interval apart):
+
+```
+now utc: 2026-11-01T15:49:30+00:00
+newest ban in fail2ban.sqlite3: 2026-11-01T15:36:09+00:00
+```
+
+Fix the clock (or wait for the ticks to pass), then let the queue drain. Do **not** "fix"
+this by rounding the timestamp, by switching the host time zone, or by editing rows in the
+queue: a timezone mistake looks different - if the offset were wrong, the UTC attribute
+would read `17:38:42` instead of `14:38:42`.
 
 ## Monitoring and coordination symptoms (1.5.x)
 
@@ -267,3 +360,7 @@ For fail2ban-only rollback see [§2](#2-fail2ban-configuration-test-fails).
 | `crawlers_skipped` above zero, Zabbix "a crawler was banned" fires | a fail2ban rule banned a search/LLM crawler; the report was withheld | find the jail in `/var/log/fail2ban.log`, fix the rule (usually a `deny`/403 that `nginx-forbidden` counts), then `abuseipdb-report --crawler-check <ip>` |
 | a crawler is banned and the rail is off | `never_report_crawlers = no` | turn it back on; a report cannot be deleted |
 | a crawler gets 503 in the access log | `limit_req`, not fail2ban | raise the zone rate or exclude the path; 503 only throttles, it never bans |
+
+---
+
+**Next:** [FAQ](16-FAQ) · [Verification & Rollback](11-Fail2Ban-Verification-and-Rollback) · [Agent prompts: operations](14-Agent-Prompts-Operations-and-Audit)
