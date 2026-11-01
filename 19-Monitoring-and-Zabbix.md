@@ -137,6 +137,11 @@ abuseipdb-report --metric coord_last_sync_age_seconds | awk '$1 > 2700 { exit 1 
 
 * **A missing value must be visible.** The item answers `unsupported` when the CLI is
   not reachable, never `0` - a silent zero looks exactly like a healthy idle host.
+* **A poll can time out on a busy host.** The agent's default `Timeout` is 3 seconds;
+  during a load test one item answered `unsupported` with `Timeout while executing a
+  shell script` and recovered on the next cycle. Set `Timeout=10` where the host is
+  busy - a single missed poll is not worth an alert, so the "no run for 2 hours"
+  trigger is the one that pages.
 * **Check the name the agent asks for.** The snapshot stores `accepted_total`, the
   template asks for `coord_accepted_total`; before 1.5.2 nine of twenty-one items
   answered `unknown metric` because of that difference. `--metric` accepts both

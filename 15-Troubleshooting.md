@@ -258,4 +258,5 @@ For fail2ban-only rollback see [§2](#2-fail2ban-configuration-test-fails).
 | TLS handshake fails on the follower | certificate not trusted | set `tls_ca` (a self-signed certificate is its own CA) |
 | `address already in use` when restarting an endpoint | an orphan process still holds the port | `ss -lntp | grep <port>`, then `kill <pid>` |
 | service in Zabbix is always green | its problem tags match no trigger | run `tools/zabbix-drill.ps1` - it moves the service when matching works |
+| one item `unsupported`, error `Timeout while executing a shell script` | the agent `Timeout` (3 s) was too short on a busy host | set `Timeout=10` in the agent config; the item recovers on the next poll - measured on 5.35 during a load test |
 
