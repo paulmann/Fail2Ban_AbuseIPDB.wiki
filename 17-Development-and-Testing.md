@@ -192,7 +192,7 @@ in sync with the published release and mark anything unverified.
 
 ## What the tests do not prove (and what does)
 
-237 unit tests run without root, without network and without fail2ban. They cannot
+250 unit tests run without root, without network and without fail2ban. They cannot
 answer three questions, and pretending otherwise is how a green build ships a broken
 rollout:
 

@@ -30,16 +30,21 @@ Binary path: `/usr/local/sbin/abuseipdb-upgrade` (installed by `install.sh`). Fr
 ```json
 {
   "name": "Fail2Ban_AbuseIPDB",
-  "version": "1.1.1",
-  "released": "2026-10-20",
+  "version": "1.6.1",
+  "released": "2026-11-01",
   "requires_python": ">=3.9",
-  "tarball": "https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/download/v1.1.1/Fail2Ban_AbuseIPDB-1.1.1.tar.gz",
-  "sha256": "4d612d52ff3be034cff0303d4d913ab5f9891c08be41157b9390f232facd77a3",
-  "release_notes": "https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/tag/v1.1.1",
+  "tarball": "https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/download/v1.6.1/Fail2Ban_AbuseIPDB-1.6.1.tar.gz",
+  "sha256": "bdbc290319713152916c57896b0c37132c330832795a43c4fbf2ce5d9b3f94b8",
+  "release_notes": "https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/tag/v1.6.1",
   "changelog": "https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/CHANGELOG.md",
   "notes": "Short human-readable summary"
 }
 ```
+
+The version, URL and checksum above are the ones of the current release. Read the live
+values from [`updater.json`](https://github.com/paulmann/Fail2Ban_AbuseIPDB/blob/main/updater.json)
+rather than trusting a page: the updater verifies the checksum from that file before it
+runs the bundled installer, so a stale quote here cannot break an upgrade.
 
 Override the URL with `--manifest-url` or `[update] manifest_url` in `reporter.conf` (mirrors,
 air-gapped staging, tests).
@@ -83,13 +88,13 @@ The project was updated in place on a production server:
 
 ```
 $ abuseipdb-upgrade --check
-Installed version: 1.1.0
-Latest version:    1.1.1
-Update available:  https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/tag/v1.1.1
+Installed version: 1.5.3
+Latest version:    1.6.1
+Update available:  https://github.com/paulmann/Fail2Ban_AbuseIPDB/releases/tag/v1.6.1
 $ sudo abuseipdb-upgrade --upgrade --yes
-Downloading https://github.com/.../Fail2Ban_AbuseIPDB-1.1.1.tar.gz
+Downloading https://github.com/.../Fail2Ban_AbuseIPDB-1.6.1.tar.gz
 Running installer: bash /tmp/abuseipdb-update-.../Fail2Ban_AbuseIPDB/install.sh --yes
-Updated to 1.1.1. API key file and configuration were preserved.
+Updated to 1.6.1. API key file and configuration were preserved.
 
 $ sha256sum /etc/abuseipdb/.abuseipdb.key
 <same checksum before and after>     # key preserved

@@ -42,6 +42,7 @@ The failover arbiter serves `/v1/health` as well.
 | `reports_today`, `max_per_day`, `budget_remaining` | the account budget | `0` remaining = nothing more today (resets 00:00 UTC) |
 | `last_run_age_seconds` | seconds since the last run | above 2× the timer interval = the run stopped |
 | `last_run_sent`, `last_run_skipped`, `last_run_errors` | what the last run did | one error is often a 429, a rising count is not |
+| `last_run_crawlers_skipped` | addresses withheld because they are verified crawlers | above zero = a fail2ban rule banned a good bot; see [Good Bots](20-Good-Bots) |
 | `coord_last_sync_age_seconds`, `coord_sync_failures` | follower: staleness and consecutive failures | sync stuck or refused |
 | `leader_up` | `1` answered, `0` did not, `-1` not a follower | `0` = the follower reports nothing |
 | `lease_held`, `lease_expires` | failover arbiter state | nobody holds it = nobody reports |
@@ -56,7 +57,7 @@ Ships in the repository under `monitoring/zabbix/`:
 
 | File | Purpose |
 |---|---|
-| `fail2ban_abuseipdb.yaml` | template: 21 items, 8 triggers, 3 macros (generated) |
+| `fail2ban_abuseipdb.yaml` | template: 22 items, 9 triggers, 3 macros (generated) |
 | `userparameter_fail2ban_abuseipdb.conf` | agent key `fail2ban.abuseipdb.metric[*]` |
 | `abuseipdb-metrics-sudoers` | lets the agent run the CLI while the snapshot stays `0600` |
 

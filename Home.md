@@ -150,6 +150,6 @@ Fail2Ban_AbuseIPDB/
 
 ---
 
-*Wiki language: English. Every command in this wiki was executed against the published release (v1.1.1) or against a staging installation on a Linux host; measured caveats are marked where they matter.*
+*Wiki language: English. Every command in this wiki was executed against a published release (the current one is v1.6.1) or against a staging installation on Linux hosts; measured caveats are marked where they matter.*
 
 
